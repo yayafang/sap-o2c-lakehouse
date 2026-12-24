@@ -6,16 +6,16 @@ The whole thing is deployed as code with **Databricks Asset Bundles**, **Terrafo
 
 ```mermaid
 flowchart LR
-    SRC["Source simulator<br/>samples.tpch → SAP layout<br/>(KNA1, VBAK, VBAP, LIPS)"] -->|CSV| LND
-    subgraph ADLS["ADLS Gen2 (Access Connector, managed identity)"]
-        LND["landing container<br/>external volume"]
-        subgraph LH["lakehouse container = catalog managed location"]
-            BR["bronze<br/>raw strings + lineage"]
-            SV["silver<br/>typed, deduplicated, MERGE"]
-            GD["gold<br/>star schema + KPIs"]
+    SRC["&nbsp;&nbsp;&nbsp;Source simulator&nbsp;&nbsp;&nbsp;<br/>&nbsp;&nbsp;&nbsp;TPC-H → SAP layout&nbsp;&nbsp;&nbsp;"] -->|CSV| LND
+    subgraph ADLS["ADLS Gen2 (managed identity)"]
+        LND["&nbsp;&nbsp;&nbsp;landing&nbsp;&nbsp;&nbsp;<br/>&nbsp;&nbsp;&nbsp;external volume&nbsp;&nbsp;&nbsp;"]
+        subgraph LH["Unity Catalog managed location"]
+            BR["&nbsp;&nbsp;&nbsp;bronze&nbsp;&nbsp;&nbsp;<br/>&nbsp;&nbsp;&nbsp;raw strings&nbsp;&nbsp;&nbsp;"]
+            SV["&nbsp;&nbsp;&nbsp;silver&nbsp;&nbsp;&nbsp;<br/>&nbsp;&nbsp;&nbsp;typed, MERGE&nbsp;&nbsp;&nbsp;"]
+            GD["&nbsp;&nbsp;&nbsp;gold&nbsp;&nbsp;&nbsp;<br/>&nbsp;&nbsp;&nbsp;star schema&nbsp;&nbsp;&nbsp;"]
         end
     end
-    LND -->|Auto Loader| BR --> SV --> GD --> BI["AI/BI dashboard<br/>or Power BI"]
+    LND -->|Auto Loader| BR --> SV --> GD --> BI["&nbsp;&nbsp;&nbsp;Dashboard&nbsp;&nbsp;&nbsp;<br/>&nbsp;&nbsp;&nbsp;AI/BI, Power BI&nbsp;&nbsp;&nbsp;"]
 ```
 
 ## What it shows
