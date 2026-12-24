@@ -5,17 +5,18 @@ A medallion lakehouse on **Azure Databricks** and **ADLS Gen2** that ingests SAP
 The whole thing is deployed as code with **Databricks Asset Bundles**, **Terraform** and **GitHub Actions**.
 
 ```mermaid
-flowchart LR
-    SRC["&nbsp;&nbsp;&nbsp;Source simulator&nbsp;&nbsp;&nbsp;<br/>&nbsp;&nbsp;&nbsp;TPC-H → SAP layout&nbsp;&nbsp;&nbsp;"] -->|CSV| LND
-    subgraph ADLS["ADLS Gen2 (managed identity)"]
-        LND["&nbsp;&nbsp;&nbsp;landing&nbsp;&nbsp;&nbsp;<br/>&nbsp;&nbsp;&nbsp;external volume&nbsp;&nbsp;&nbsp;"]
-        subgraph LH["Unity Catalog managed location"]
-            BR["&nbsp;&nbsp;&nbsp;bronze&nbsp;&nbsp;&nbsp;<br/>&nbsp;&nbsp;&nbsp;raw strings&nbsp;&nbsp;&nbsp;"]
-            SV["&nbsp;&nbsp;&nbsp;silver&nbsp;&nbsp;&nbsp;<br/>&nbsp;&nbsp;&nbsp;typed, MERGE&nbsp;&nbsp;&nbsp;"]
-            GD["&nbsp;&nbsp;&nbsp;gold&nbsp;&nbsp;&nbsp;<br/>&nbsp;&nbsp;&nbsp;star schema&nbsp;&nbsp;&nbsp;"]
+%%{init: {"themeVariables": {"fontFamily": "Arial, sans-serif"}}}%%
+flowchart TB
+    SRC["Source simulator<br/>TPC-H as SAP"] -->|CSV files| LND
+    subgraph ADLS["ADLS Gen2"]
+        LND["landing<br/>raw CSV"]
+        subgraph LH["Unity Catalog"]
+            direction LR
+            BR["bronze<br/>raw strings"] --> SV["silver<br/>typed, clean"] --> GD["gold<br/>star schema"]
         end
+        LND -->|Auto Loader| LH
     end
-    LND -->|Auto Loader| BR --> SV --> GD --> BI["&nbsp;&nbsp;&nbsp;Dashboard&nbsp;&nbsp;&nbsp;<br/>&nbsp;&nbsp;&nbsp;AI/BI, Power BI&nbsp;&nbsp;&nbsp;"]
+    LH --> BI["Dashboard<br/>Power BI"]
 ```
 
 ## What it shows
