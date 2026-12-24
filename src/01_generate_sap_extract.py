@@ -83,6 +83,58 @@ def to_vbak(orders_df, changed_on=None):
 
 # COMMAND ----------
 
+# MAGIC %md
+# MAGIC ## 3 的筆記：四張 SAP 表是怎麼做出來的
+# MAGIC
+# MAGIC **套路都一樣：** 從範例資料挑出要的 → 處理一下 → 改成 SAP 的欄位名字。
+# MAGIC
+# MAGIC | SAP 表 | 一列代表什麼 | 從哪裡來 |
+# MAGIC |---|---|---|
+# MAGIC | `kna1` | 一個客戶 | customer + nation |
+# MAGIC | `vbak` | 一張訂單 | orders |
+# MAGIC | `vbap` | 訂單裡的一個品項 | lineitem |
+# MAGIC | `lips` | 一個品項的出貨 | lineitem |
+# MAGIC
+# MAGIC **Q：`orders` 那行沒有寫 1995，怎麼知道是哪個月？**
+# MAGIC 看最後面的 `month`，它來自最上面的輸入格 `extract_month`（1995-01）。日期的年月跟它一樣的訂單才留下。
+# MAGIC
+# MAGIC **Q：`lineitems` 是什麼？**
+# MAGIC 訂單裡買了哪些東西。一張訂單可以有很多列：
+# MAGIC
+# MAGIC | l_orderkey（訂單號） | 料號 | 數量 |
+# MAGIC |---|---|---|
+# MAGIC | 1 | 77 | 5 |
+# MAGIC | 1 | 78 | 1 |
+# MAGIC | 2 | 79 | 2 |
+# MAGIC
+# MAGIC **Q：`lineitems` 的 join 在做什麼？**
+# MAGIC 篩選。例如一月只有訂單 1 和 2，品項就只留下屬於 1 或 2 的。
+# MAGIC `l_orderkey` 指向訂單表，這種欄位叫**外鍵（foreign key）**。
+# MAGIC
+# MAGIC **Q：`kna1` 為什麼有兩個 join？**
+# MAGIC 1. 接 `nation`：客戶表只有國家號碼，要查出名字（例如 1 → GERMANY）。不是在篩選國籍。
+# MAGIC 2. 接 `orders` 的客戶號：只留這個月有下單的客戶。`distinct()` 去掉重複，下了三張單也只留一次。
+# MAGIC
+# MAGIC **Q：`vbak = to_vbak(orders)` 是什麼？**
+# MAGIC 把訂單丟進第 2 格做好的工具，變成 SAP 的訂單表頭。
+# MAGIC
+# MAGIC **Q：`if include_changes` 呢？**
+# MAGIC 現在是 `false`，會跳過。選 `true` 才會重送上個月 200 張訂單，價格加 5%，修改日期換成今天。
+# MAGIC
+# MAGIC **Q：`item_no` 是一張表嗎？**
+# MAGIC 不是，是一條規則：1 → 000010，2 → 000020。`vbap` 和 `lips` 都會用到。
+# MAGIC
+# MAGIC **Q：`vbap` 的淨額怎麼算？**
+# MAGIC 原價 ×（1 − 折扣）。例如 100 ×（1 − 0.1）= 90。
+# MAGIC
+# MAGIC **Q：`lips` 的編號怎麼看？**
+# MAGIC `VBELN` 是出貨單號：8 + 訂單號，例如 8000000001。`VGBEL` 是它對應的訂單號。
+# MAGIC
+# MAGIC **Q：為什麼跑完沒有輸出？**
+# MAGIC Spark 先記下要怎麼做，到第 4 格寫檔案時才真的計算。
+
+# COMMAND ----------
+
 # 3. BUILD THE FOUR SAP TABLES from the TPC-H sample data (one month).
 
 orders = spark.table("samples.tpch.orders").where(F.date_format("o_orderdate", "yyyy-MM") == month)
