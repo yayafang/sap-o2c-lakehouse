@@ -21,26 +21,68 @@
 
 # COMMAND ----------
 
+# =============================================================================
+# 1. PARAMETERS
+# -----------------------------------------------------------------------------
+# Decides WHICH month we pretend SAP is exporting and WHERE the files will go.
+# This cell only prepares Python variables. No data is read or written yet.
+#
+# Widgets (input boxes at the top of the notebook):
+#   catalog         = Unity Catalog catalog to use (created in notebook 00)
+#   extract_month   = the month to export, format YYYY-MM
+#   include_changes = "true" also re-sends 200 orders of the previous month with
+#                     a corrected price, to test the MERGE in notebook 03.
+#                     Leave it on "false" for the first run.
+#
+# Example with the default values:
+#   month      = "1995-01"
+#   prev_month = "1994-12"
+#   landing    = "/Volumes/o2c/landing/sap_extracts"
+# =============================================================================
+
 from datetime import datetime, timedelta, timezone
 from pyspark.sql import functions as F
 
+# Create the input boxes: (name, default value)
 dbutils.widgets.text("catalog", "o2c")
 dbutils.widgets.text("extract_month", "1995-01")
 dbutils.widgets.dropdown("include_changes", "false", ["true", "false"])
 
+# Read the current values. Widgets always return text, so "true" is compared
+# with == to get a real True / False
 catalog = dbutils.widgets.get("catalog")
 month = dbutils.widgets.get("extract_month")
 include_changes = dbutils.widgets.get("include_changes") == "true"
 
+# Time of this run. run_ts becomes part of the folder name, so every run gets
+# its own folder and never overwrites an older extract
 now = datetime.now(timezone.utc)
 run_ts = now.strftime("%Y%m%d%H%M%S")
+# Today in SAP date format (YYYYMMDD), used as change date for corrected orders
 today_sap = now.strftime("%Y%m%d")
+# First day of the month minus one day = a day in the previous month
 prev_month = (datetime.strptime(f"{month}-01", "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m")
+# Path of the external volume from notebook 00 (files are stored in Azure)
 landing = f"/Volumes/{catalog}/landing/sap_extracts"
 
+# Check the values before any file is written
 print(f"Extract month {month}, run {run_ts}, changes for {prev_month}: {include_changes}")
 
 # COMMAND ----------
+
+# =============================================================================
+# 2. HELPER FUNCTIONS
+# -----------------------------------------------------------------------------
+# Three small tools that make normal data look like SAP data. This cell only
+# DEFINES them. Nothing runs until a later cell calls them.
+#
+#   sap_key   adds leading zeros    1           -> 0000000001
+#   sap_date  changes date format   1995-01-05  -> 19950105
+#   to_vbak   turns TPC-H orders into the SAP table VBAK (sales order header)
+#
+# F.col("x") means "the column named x", so each step describes a whole column,
+# not a single value.
+# =============================================================================
 
 def sap_key(col, length):
     """SAP keys are character fields with leading zeros (ALPHA conversion)."""
@@ -48,10 +90,13 @@ def sap_key(col, length):
 
 
 def sap_date(col):
+    """SAP stores dates as text without dashes: YYYYMMDD."""
     return F.date_format(F.col(col), "yyyyMMdd")
 
 
 def to_vbak(orders_df, changed_on=None):
+    """Rename and reformat order columns to VBAK. changed_on is only set for corrections."""
+    # Translate the TPC-H status letter into the SAP overall status (GBSTK)
     status = (
         F.when(F.col("o_orderstatus") == "F", "C")   # completely processed
         .when(F.col("o_orderstatus") == "P", "B")    # partially processed
