@@ -21,68 +21,36 @@
 
 # COMMAND ----------
 
-# =============================================================================
-# 1. PARAMETERS
-# -----------------------------------------------------------------------------
-# Decides WHICH month we pretend SAP is exporting and WHERE the files will go.
-# This cell only prepares Python variables. No data is read or written yet.
-#
-# Widgets (input boxes at the top of the notebook):
-#   catalog         = Unity Catalog catalog to use (created in notebook 00)
-#   extract_month   = the month to export, format YYYY-MM
-#   include_changes = "true" also re-sends 200 orders of the previous month with
-#                     a corrected price, to test the MERGE in notebook 03.
-#                     Leave it on "false" for the first run.
-#
-# Example with the default values:
-#   month      = "1995-01"
-#   prev_month = "1994-12"
-#   landing    = "/Volumes/o2c/landing/sap_extracts"
-# =============================================================================
+# 1. PARAMETERS: which month to export, and where the files go.
+# Nothing is read or written yet.
 
 from datetime import datetime, timedelta, timezone
 from pyspark.sql import functions as F
 
-# Create the input boxes: (name, default value)
+# Input boxes: (name, default value)
 dbutils.widgets.text("catalog", "o2c")
 dbutils.widgets.text("extract_month", "1995-01")
 dbutils.widgets.dropdown("include_changes", "false", ["true", "false"])
 
-# Read the current values. Widgets always return text, so "true" is compared
-# with == to get a real True / False
 catalog = dbutils.widgets.get("catalog")
 month = dbutils.widgets.get("extract_month")
 include_changes = dbutils.widgets.get("include_changes") == "true"
 
-# Time of this run. run_ts becomes part of the folder name, so every run gets
-# its own folder and never overwrites an older extract
+# Time of this run, used as folder name so runs never overwrite each other
 now = datetime.now(timezone.utc)
 run_ts = now.strftime("%Y%m%d%H%M%S")
-# Today in SAP date format (YYYYMMDD), used as change date for corrected orders
 today_sap = now.strftime("%Y%m%d")
-# First day of the month minus one day = a day in the previous month
 prev_month = (datetime.strptime(f"{month}-01", "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m")
-# Path of the external volume from notebook 00 (files are stored in Azure)
 landing = f"/Volumes/{catalog}/landing/sap_extracts"
 
-# Check the values before any file is written
 print(f"Extract month {month}, run {run_ts}, changes for {prev_month}: {include_changes}")
 
 # COMMAND ----------
 
-# =============================================================================
-# 2. HELPER FUNCTIONS
-# -----------------------------------------------------------------------------
-# Three small tools that make normal data look like SAP data. This cell only
-# DEFINES them. Nothing runs until a later cell calls them.
-#
-#   sap_key   adds leading zeros    1           -> 0000000001
-#   sap_date  changes date format   1995-01-05  -> 19950105
-#   to_vbak   turns TPC-H orders into the SAP table VBAK (sales order header)
-#
-# F.col("x") means "the column named x", so each step describes a whole column,
-# not a single value.
-# =============================================================================
+# 2. HELPER FUNCTIONS: only defined here, used in the next cells.
+#   sap_key   1          -> 0000000001
+#   sap_date  1995-01-05 -> 19950105
+#   to_vbak   orders     -> SAP table VBAK (order header)
 
 def sap_key(col, length):
     """SAP keys are character fields with leading zeros (ALPHA conversion)."""
@@ -103,17 +71,19 @@ def to_vbak(orders_df, changed_on=None):
         .otherwise("A")                              # not yet processed
     )
     return orders_df.select(
-        sap_key("o_orderkey", 10).alias("VBELN"),
-        sap_date("o_orderdate").alias("ERDAT"),
-        F.lit("TA").alias("AUART"),
-        sap_key("o_custkey", 10).alias("KUNNR"),
-        F.col("o_totalprice").cast("decimal(15,2)").cast("string").alias("NETWR"),
-        F.lit("EUR").alias("WAERK"),
-        status.alias("GBSTK"),
-        (F.lit(changed_on) if changed_on else sap_date("o_orderdate")).alias("AEDAT"),
+        sap_key("o_orderkey", 10).alias("VBELN"),                         # 訂單編號
+        sap_date("o_orderdate").alias("ERDAT"),                           # 建立日期
+        F.lit("TA").alias("AUART"),                                       # 訂單類型 (TA = 一般訂單)
+        sap_key("o_custkey", 10).alias("KUNNR"),                          # 客戶編號
+        F.col("o_totalprice").cast("decimal(15,2)").cast("string").alias("NETWR"),  # 淨額
+        F.lit("EUR").alias("WAERK"),                                      # 幣別
+        status.alias("GBSTK"),                                            # 處理狀態 (A/B/C)
+        (F.lit(changed_on) if changed_on else sap_date("o_orderdate")).alias("AEDAT"),  # 修改日期
     )
 
 # COMMAND ----------
+
+# 3. BUILD THE FOUR SAP TABLES from the TPC-H sample data (one month).
 
 orders = spark.table("samples.tpch.orders").where(F.date_format("o_orderdate", "yyyy-MM") == month)
 lineitems = spark.table("samples.tpch.lineitem").join(
@@ -125,10 +95,10 @@ kna1 = (
     .join(spark.table("samples.tpch.nation"), F.col("c_nationkey") == F.col("n_nationkey"))
     .join(orders.select(F.col("o_custkey").alias("c_custkey")).distinct(), "c_custkey")
     .select(
-        sap_key("c_custkey", 10).alias("KUNNR"),
-        F.col("c_name").alias("NAME1"),
-        F.col("n_name").alias("LAND1"),        # simplified: country name instead of ISO code
-        F.col("c_mktsegment").alias("BRSCH"),  # industry key
+        sap_key("c_custkey", 10).alias("KUNNR"),                          # 客戶編號
+        F.col("c_name").alias("NAME1"),                                   # 客戶名稱
+        F.col("n_name").alias("LAND1"),                                   # 國家
+        F.col("c_mktsegment").alias("BRSCH"),                             # 產業
     )
 )
 
@@ -148,25 +118,27 @@ if include_changes:
 item_no = F.lpad((F.col("l_linenumber") * 10).cast("string"), 6, "0")
 
 vbap = lineitems.select(
-    sap_key("l_orderkey", 10).alias("VBELN"),
-    item_no.alias("POSNR"),
-    sap_key("l_partkey", 18).alias("MATNR"),
-    F.col("l_quantity").cast("decimal(13,3)").cast("string").alias("KWMENG"),
-    (F.col("l_extendedprice") * (1 - F.col("l_discount"))).cast("decimal(15,2)").cast("string").alias("NETWR"),
-    F.lit("EUR").alias("WAERK"),
+    sap_key("l_orderkey", 10).alias("VBELN"),                             # 訂單編號
+    item_no.alias("POSNR"),                                               # 品項編號
+    sap_key("l_partkey", 18).alias("MATNR"),                              # 物料編號
+    F.col("l_quantity").cast("decimal(13,3)").cast("string").alias("KWMENG"),  # 訂購數量
+    (F.col("l_extendedprice") * (1 - F.col("l_discount"))).cast("decimal(15,2)").cast("string").alias("NETWR"),  # 淨額
+    F.lit("EUR").alias("WAERK"),                                          # 幣別
 )
 
 lips = lineitems.select(
-    F.concat(F.lit("8"), sap_key("l_orderkey", 9)).alias("VBELN"),  # delivery number
-    item_no.alias("POSNR"),
-    sap_key("l_orderkey", 10).alias("VGBEL"),                        # reference sales order
-    item_no.alias("VGPOS"),                                          # reference sales order item
-    sap_date("l_commitdate").alias("LFDAT"),                         # planned delivery date
-    sap_date("l_shipdate").alias("WADAT_IST"),                       # actual goods issue date
-    F.col("l_quantity").cast("decimal(13,3)").cast("string").alias("LFIMG"),
+    F.concat(F.lit("8"), sap_key("l_orderkey", 9)).alias("VBELN"),        # 出貨單編號
+    item_no.alias("POSNR"),                                               # 出貨品項
+    sap_key("l_orderkey", 10).alias("VGBEL"),                             # 對應的訂單編號
+    item_no.alias("VGPOS"),                                               # 對應的訂單品項
+    sap_date("l_commitdate").alias("LFDAT"),                              # 預計出貨日
+    sap_date("l_shipdate").alias("WADAT_IST"),                            # 實際出貨日
+    F.col("l_quantity").cast("decimal(13,3)").cast("string").alias("LFIMG"),  # 出貨數量
 )
 
 # COMMAND ----------
+
+# 4. WRITE THE CSV FILES into the landing volume, one folder per table and run.
 
 def write_extract(df, table):
     path = f"{landing}/{table}/{month}_{run_ts}"
