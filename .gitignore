@@ -1,0 +1,13 @@
+.databricks/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+.terraform.lock.hcl
+__pycache__/
+.DS_Store
+.vscode/
+.idea/
+.env
+.env.*
+.databrickscfg

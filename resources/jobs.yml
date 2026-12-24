@@ -1,0 +1,98 @@
+resources:
+  jobs:
+
+    # Scheduled pipeline: landing -> bronze -> silver -> gold -> quality checks
+    o2c_pipeline:
+      name: o2c_pipeline
+      description: SAP-style order-to-cash medallion pipeline
+      max_concurrent_runs: 1
+      timeout_seconds: 3600
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"   # every day at 06:00
+        timezone_id: Europe/Berlin
+        pause_status: PAUSED                    # unpause when you want it to run on its own
+      # Alternative: run as soon as new extracts land instead of on a clock
+      # trigger:
+      #   file_arrival:
+      #     url: /Volumes/o2c/landing/sap_extracts/
+      # email_notifications:
+      #   on_failure: [you@example.com]
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+
+      job_clusters:
+        - job_cluster_key: single_node
+          new_cluster:
+            spark_version: ${var.spark_version}
+            node_type_id: ${var.node_type}
+            num_workers: 0
+            data_security_mode: SINGLE_USER
+            spark_conf:
+              spark.databricks.cluster.profile: singleNode
+              spark.master: "local[*, 4]"
+            custom_tags:
+              ResourceClass: SingleNode
+              project: sap-o2c-lakehouse
+
+      tasks:
+        - task_key: bronze_ingest
+          job_cluster_key: single_node
+          notebook_task:
+            notebook_path: ../src/02_bronze_autoloader.py
+          max_retries: 1
+          min_retry_interval_millis: 60000
+
+        - task_key: silver_merge
+          depends_on:
+            - task_key: bronze_ingest
+          job_cluster_key: single_node
+          notebook_task:
+            notebook_path: ../src/03_silver_merge.py
+          max_retries: 1
+          min_retry_interval_millis: 60000
+
+        - task_key: gold_model
+          depends_on:
+            - task_key: silver_merge
+          job_cluster_key: single_node
+          notebook_task:
+            notebook_path: ../src/04_gold_model.py
+
+        - task_key: quality_checks
+          depends_on:
+            - task_key: gold_model
+          job_cluster_key: single_node
+          notebook_task:
+            notebook_path: ../src/05_quality_checks.py
+
+    # Manual job that plays the source system and drops a new monthly extract
+    sap_extract_simulator:
+      name: sap_extract_simulator
+      description: Writes one month of SAP-style CSV extracts into the landing volume
+      max_concurrent_runs: 1
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: extract_month
+          default: "1995-01"
+        - name: include_changes
+          default: "false"
+      job_clusters:
+        - job_cluster_key: single_node
+          new_cluster:
+            spark_version: ${var.spark_version}
+            node_type_id: ${var.node_type}
+            num_workers: 0
+            data_security_mode: SINGLE_USER
+            spark_conf:
+              spark.databricks.cluster.profile: singleNode
+              spark.master: "local[*, 4]"
+            custom_tags:
+              ResourceClass: SingleNode
+              project: sap-o2c-lakehouse
+      tasks:
+        - task_key: generate_extract
+          job_cluster_key: single_node
+          notebook_task:
+            notebook_path: ../src/01_generate_sap_extract.py

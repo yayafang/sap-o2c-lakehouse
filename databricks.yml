@@ -1,0 +1,26 @@
+# Databricks Asset Bundle: jobs and notebooks deployed as code
+# Deploy:  databricks bundle validate && databricks bundle deploy -t dev
+bundle:
+  name: sap-o2c-lakehouse
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog that holds bronze, silver and gold
+    default: o2c
+  spark_version:
+    description: Databricks Runtime (LTS) for the job cluster
+    default: 16.4.x-scala2.12
+  node_type:
+    description: Azure VM size of the single-node job cluster (4 vCPU, 14 GB)
+    default: Standard_DS3_v2
+
+targets:
+  dev:
+    # development mode prefixes resource names with [dev <user>] and pauses all schedules
+    mode: development
+    default: true
+    workspace:
+      host: https://adb-REPLACE_ME.azuredatabricks.net
