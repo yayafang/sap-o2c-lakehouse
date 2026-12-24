@@ -10,7 +10,7 @@ A medallion lakehouse on **Azure Databricks** and **ADLS Gen2**, designed to ing
 |---|---|
 | Terraform: ADLS Gen2, containers, Access Connector, role assignment | Done |
 | `00` Unity Catalog: external locations, catalog, schemas, volumes | Done |
-| `01` SAP-style extract generator | Tested locally with mock data, not run on Databricks yet |
+| `01` SAP-style extract generator | Done (one month: 97,141 orders, 388,595 items) |
 | `02` Bronze with Auto Loader | Draft, not run yet |
 | `03` Silver with MERGE | Draft, not run yet |
 | `04` Gold star schema and `05` quality checks | Draft, not run yet |

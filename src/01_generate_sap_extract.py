@@ -201,15 +201,8 @@ def write_extract(df, table):
 for name, df in {"kna1": kna1, "vbak": vbak, "vbap": vbap, "lips": lips}.items():
     write_extract(df, name)
 
-# 輸出範例（用 3 張假訂單在本機測試的結果，還沒有在 Databricks 上執行，
-# 真正的筆數會多很多）：
-#
-# KNA1         2 rows -> /Volumes/o2c/landing/sap_extracts/kna1/1995-01_<執行時間>
-# VBAK         2 rows -> /Volumes/o2c/landing/sap_extracts/vbak/1995-01_<執行時間>
-# VBAP         3 rows -> /Volumes/o2c/landing/sap_extracts/vbap/1995-01_<執行時間>
-# LIPS         3 rows -> /Volumes/o2c/landing/sap_extracts/lips/1995-01_<執行時間>
-#
-# VBAK 的 CSV 內容：
-# VBELN,ERDAT,AUART,KUNNR,NETWR,WAERK,GBSTK,AEDAT
-# 0000000001,19950105,TA,0000000010,100.50,EUR,A,19950105
-# 0000000002,19950131,TA,0000000011,200.00,EUR,C,19950131
+# 執行結果（2026-12-24，1995 年 1 月，約 25 秒）：
+# KNA1    87585 rows   客戶
+# VBAK    97141 rows   訂單
+# VBAP   388595 rows   訂單品項（平均一張訂單 4 個品項）
+# LIPS   388595 rows   出貨品項（每個品項剛好一筆，所以跟 VBAP 一樣多）
