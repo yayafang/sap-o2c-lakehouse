@@ -1,8 +1,21 @@
 # SAP-style Order-to-Cash Lakehouse on Azure Databricks
 
-A medallion lakehouse on **Azure Databricks** and **ADLS Gen2** that ingests SAP-style sales extracts
-(KNA1, VBAK, VBAP, LIPS), turns them into a clean star schema and reports revenue and on-time delivery.
-The whole thing is deployed as code with **Databricks Asset Bundles**, **Terraform** and **GitHub Actions**.
+A medallion lakehouse on **Azure Databricks** and **ADLS Gen2**, designed to ingest SAP-style sales extracts
+(KNA1, VBAK, VBAP, LIPS) and turn them into a clean star schema for revenue and on-time delivery.
+
+> **Status: work in progress.** The Azure infrastructure and the Unity Catalog setup are running.
+> The pipeline notebooks below are drafts that I am building and testing step by step.
+
+| Step | Status |
+|---|---|
+| Terraform: ADLS Gen2, containers, Access Connector, role assignment | Done |
+| `00` Unity Catalog: external locations, catalog, schemas, volumes | Done |
+| `01` SAP-style extract generator | Draft, not run yet |
+| `02` Bronze with Auto Loader | Draft, not run yet |
+| `03` Silver with MERGE | Draft, not run yet |
+| `04` Gold star schema and `05` quality checks | Draft, not run yet |
+| Scheduled job, Asset Bundle and GitHub Actions deployment | Draft, not deployed yet |
+| Dashboard | Planned |
 
 ```mermaid
 %%{init: {"themeVariables": {"fontFamily": "Arial, sans-serif"}}}%%
@@ -16,10 +29,10 @@ flowchart TB
         end
         LND -->|Auto Loader| LH
     end
-    LH --> BI["Dashboard<br/>Power BI"]
+    LH --> BI["Dashboard<br/>(planned)"]
 ```
 
-## What it shows
+## Target design
 
 | Area | Implementation |
 |---|---|
